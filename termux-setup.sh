@@ -13,7 +13,18 @@ retry() { # retry <次数> <命令...>
 }
 
 step "更新软件源并升级"
-retry 3 pkg update -y -o Dpkg::Options::=--force-confnew || { echo "update 失败（检查网络）"; exit 1; }
+SRC=/data/data/com.termux/files/usr/etc/apt/sources.list
+update_ok() { retry 2 pkg update -y -o Dpkg::Options::=--force-confnew; }
+if ! update_ok; then
+  # 默认源不可达时，依次尝试国内镜像
+  for m in mirrors.tuna.tsinghua.edu.cn/termux/apt mirrors.ustc.edu.cn/termux/apt mirrors.bfsu.edu.cn/termux/apt; do
+    echo "切换镜像: $m"
+    [ -f "$SRC" ] && cp -f "$SRC" "$SRC.orig" 2>/dev/null
+    echo "deb https://$m/termux-main stable main" > "$SRC"
+    update_ok && break
+  done
+fi
+update_ok || { echo "update 失败：所有源都不可达（检查手机网络/VPN）"; exit 1; }
 retry 2 pkg upgrade -y -o Dpkg::Options::=--force-confnew || { echo "upgrade 失败"; exit 1; }
 
 step "安装软件: $PKGS"
